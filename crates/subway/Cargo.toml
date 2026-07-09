@@ -1,0 +1,23 @@
+[package]
+name = "subway"
+version.workspace = true
+edition.workspace = true
+description.workspace = true
+repository.workspace = true
+license.workspace = true
+readme.workspace = true
+
+[dependencies]
+subway-core = { path = "../subway-core", version = "0.0.0", default-features = false }
+subway-memory = { path = "../subway-memory", version = "0.0.0" }
+subway-redis = { path = "../subway-redis", version = "0.0.0", optional = true }
+
+async-trait = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+
+[features]
+default = ["json"]
+json = ["subway-core/json"]
+redis = ["subway-redis"]

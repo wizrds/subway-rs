@@ -1,0 +1,23 @@
+[package]
+name = "subway-core"
+version.workspace = true
+edition.workspace = true
+description.workspace = true
+repository.workspace = true
+license.workspace = true
+readme.workspace = true
+
+[dependencies]
+async-trait = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true, optional = true }
+
+thiserror = { workspace = true }
+
+mea = { workspace = true }
+futures = { workspace = true }
+bytes = { workspace = true }
+
+[features]
+default = ["json"]
+json = ["dep:serde_json"]
