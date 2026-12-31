@@ -17,6 +17,7 @@ use crate::{bus::Bus, codec::Codec, errors::Error};
 pub struct Topic<M, C = Json> {
     bus: Bus,
     key: String,
+    when_subscribed: bool,
     _marker: PhantomData<fn() -> (M, C)>,
 }
 
@@ -25,6 +26,7 @@ impl<M, C> Clone for Topic<M, C> {
         Self {
             bus: self.bus.clone(),
             key: self.key.clone(),
+            when_subscribed: self.when_subscribed,
             _marker: PhantomData,
         }
     }
@@ -35,8 +37,21 @@ impl<M, C> Topic<M, C> {
         Self {
             bus,
             key,
+            when_subscribed: false,
             _marker: PhantomData,
         }
+    }
+
+    pub fn when_subscribed(mut self) -> Self {
+        self.when_subscribed = true;
+        self
+    }
+
+    pub async fn subscriber_count(&self) -> Result<usize, Error> {
+        self.bus
+            .transport()
+            .subscriber_count(&self.key)
+            .await
     }
 }
 
@@ -47,6 +62,10 @@ where
 {
     /// Publishes `message` to all current subscribers of this topic.
     pub async fn publish(&self, message: &M) -> Result<(), Error> {
+        if self.when_subscribed && self.subscriber_count().await? == 0 {
+            return Ok(());
+        }
+
         self.bus
             .transport()
             .publish_raw(&self.key, C::encode(message)?)
@@ -70,12 +89,12 @@ where
 /// A stream yielding [`Result<M, Error>`] for each message published to a
 /// [`Topic`](crate::topic::Topic).
 pub struct Subscription<M, C = Json> {
-    inner: BoxStream<'static, Bytes>,
+    inner: BoxStream<'static, Result<Bytes, Error>>,
     _marker: PhantomData<fn() -> (M, C)>,
 }
 
 impl<M, C> Subscription<M, C> {
-    pub(crate) fn new(inner: BoxStream<'static, Bytes>) -> Self {
+    pub(crate) fn new(inner: BoxStream<'static, Result<Bytes, Error>>) -> Self {
         Self {
             inner,
             _marker: PhantomData,
@@ -94,7 +113,8 @@ where
         let this = self.get_mut();
 
         match Pin::new(&mut this.inner).poll_next(cx) {
-            Poll::Ready(Some(bytes)) => Poll::Ready(Some(C::decode(&bytes))),
+            Poll::Ready(Some(Ok(bytes))) => Poll::Ready(Some(C::decode(&bytes))),
+            Poll::Ready(Some(Err(e))) => Poll::Ready(Some(Err(e))),
             Poll::Ready(None) => Poll::Ready(None),
             Poll::Pending => Poll::Pending,
         }

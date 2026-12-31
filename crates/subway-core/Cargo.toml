@@ -14,7 +14,6 @@ serde_json = { workspace = true, optional = true }
 
 thiserror = { workspace = true }
 
-mea = { workspace = true }
 futures = { workspace = true }
 bytes = { workspace = true }
 

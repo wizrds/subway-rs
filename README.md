@@ -87,9 +87,23 @@ orders
 Delivery is fan-out, not work queueing. Every subscriber receives its own copy
 of every message; messages are not distributed round-robin across subscribers.
 
-A publish with no subscribers is not an error. The message has nowhere to go, so
-it is dropped and the call returns `Ok(())`. Publishers never block waiting for a
-subscriber to appear and never need to know whether anyone is listening.
+A publish with no subscribers is not an error and returns `Ok(())`. Subscriptions
+are live only, so nobody receives that message later. Publishers never wait for a
+subscriber to appear.
+
+By default every publish is encoded and handed to the transport, whether or not
+anyone is subscribed. When messages are large or a topic usually has no
+subscribers, `when_subscribed` skips that work:
+
+```rust
+let orders = bus
+    .topic::<OrderPlaced>("orders")
+    .when_subscribed();
+```
+
+The handle asks the transport for the subscriber count before each publish. On
+Redis that is a network round trip, so use it where it saves more than it costs.
+`subscriber_count` returns the same number directly.
 
 ### Subscribing
 
@@ -98,12 +112,17 @@ Subscribing returns a `Subscription<M, C>`, which implements
 other stream:
 
 ```rust
-use futures::stream::TryStreamExt;
+use futures::StreamExt;
 
 let mut subscription = orders.subscribe().await?;
 
-while let Some(message) = subscription.try_next().await? {
-    println!("received order {}", order.order_id);
+while let Some(message) = subscription.next().await {
+    match message {
+        Ok(order) => println!("received order {}", order.order_id),
+        Err(Error::Lagged(skipped)) => println!("missed {skipped} orders"),
+        Err(Error::Interrupted) => println!("may have missed orders"),
+        Err(error) => println!("received an unreadable order: {error}"),
+    }
 }
 ```
 
@@ -114,13 +133,22 @@ created. There is no backlog, no history, and no replay of anything that
 happened before the call to `subscribe` returned. Create the subscription
 before the publishes you intend to observe.
 
-Second, each item is a `Result` because decoding can fail. When a received
-payload cannot be decoded into `M`, the error is surfaced as an `Err` item on
-the stream rather than silently swallowed. A failed decode does not end the
-stream; the subscription keeps yielding subsequent messages.
+Second, each item is a `Result`, and an `Err` does not end the stream:
+
+| Error | Meaning |
+|---|---|
+| `Error::Serialization` | A message could not be decoded. |
+| `Error::Lagged(n)` | This subscriber fell behind and `n` messages were skipped. |
+| `Error::Interrupted` | The transport reconnected and may have missed messages. |
+
+After `Lagged` or `Interrupted`, a subscriber that mirrors state kept elsewhere
+should load that state again. The subscription is already active at that point, so
+nothing published during the reload is missed. Using `?` on an item stops at the
+first error, so match on it when the subscription should continue.
 
 A subscription releases its backend resource when it is dropped. Hold it for as
-long as you want to receive messages, and drop it to unsubscribe.
+long as you want to receive messages, and drop it to unsubscribe. It also ends when
+the last handle to its `Bus` is dropped.
 
 ### Putting it together
 
@@ -152,7 +180,7 @@ async fn main() -> Result<(), Error> {
         })
         .await?;
 
-    if let Some(message) = subscription.try_next().await? {
+    if let Some(order) = subscription.try_next().await? {
         println!("received order {}", order.order_id);
     }
 
@@ -205,9 +233,10 @@ use subway::{memory::InMemoryTransport, prelude::*};
 let bus = Bus::new(InMemoryTransport::new());
 ```
 
-Each topic is backed by a bounded broadcast channel. The default capacity suits
-most uses; set a different bound with `InMemoryTransport::with_capacity` when a
-subscriber may fall far behind a fast publisher:
+Each topic is backed by a bounded broadcast channel. A subscriber that falls
+further behind than the capacity skips the oldest messages and receives
+`Error::Lagged`. The default capacity is 1024. Set a different one with
+`InMemoryTransport::with_capacity`:
 
 ```rust
 let bus = Bus::new(InMemoryTransport::with_capacity(4096));
@@ -234,10 +263,27 @@ use subway::{prelude::*, redis::RedisTransport};
 let bus = Bus::new(
     RedisTransport::builder()
         .url("redis://127.0.0.1:6379")
-        .build()
+        .build(|task| {
+            tokio::spawn(task);
+        })
         .await?,
 );
 ```
+
+The closure passed to `build` receives one background task and starts it on your
+runtime. The task runs for as long as the transport exists, and unsubscribes
+from Redis when a topic loses its last subscriber.
+
+The transport uses one connection for all publishing and subscribing, and needs a
+server that supports RESP3, such as Redis 6 or later. If the connection drops, it
+reconnects and resubscribes by itself, and each subscription receives
+`Error::Interrupted`.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `url` | required | The Redis connection URL. |
+| `capacity` | 1024 | Messages kept per topic for subscribers that fall behind. |
+| `timeout` | 5 seconds | How long a publish or subscribe may take before it fails, including time spent reconnecting. |
 
 ## License
 
