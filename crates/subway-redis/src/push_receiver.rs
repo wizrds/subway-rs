@@ -68,17 +68,22 @@ mod tests {
         let mut subscription = subscriptions.subscribe("topic");
 
         PushReceiver::new(Arc::downgrade(&subscriptions))
-            .send(
-                PushInfo {
-                    kind: PushKind::Message,
-                    data: vec![
-                        Value::BulkString(b"topic".to_vec()),
-                        Value::BulkString(b"hello".to_vec()),
-                    ],
-                },
-            )
+            .send(PushInfo {
+                kind: PushKind::Message,
+                data: vec![
+                    Value::BulkString(b"topic".to_vec()),
+                    Value::BulkString(b"hello".to_vec()),
+                ],
+            })
             .unwrap();
 
-        assert_eq!(subscription.next().await.unwrap().unwrap(), "hello");
+        assert_eq!(
+            subscription
+                .next()
+                .await
+                .unwrap()
+                .unwrap(),
+            "hello"
+        );
     }
 }

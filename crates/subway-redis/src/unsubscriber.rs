@@ -20,12 +20,7 @@ impl Unsubscriber {
         timeout: Duration,
         idle: UnboundedReceiver<String>,
     ) -> Self {
-        Self {
-            connection,
-            subscriptions,
-            timeout,
-            idle,
-        }
+        Self { connection, subscriptions, timeout, idle }
     }
 
     pub async fn run(mut self) {

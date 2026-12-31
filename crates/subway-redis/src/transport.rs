@@ -53,7 +53,11 @@ impl Transport for RedisTransport {
             let _change = self.subscriptions.begin_change().await;
             let subscription = self.subscriptions.subscribe(topic);
 
-            if self.subscriptions.subscriber_count(topic) == 1 {
+            if self
+                .subscriptions
+                .subscriber_count(topic)
+                == 1
+            {
                 self.connection
                     .clone()
                     .subscribe(topic)
@@ -69,20 +73,18 @@ impl Transport for RedisTransport {
     }
 
     async fn subscriber_count(&self, topic: &str) -> Result<usize, Error> {
-        Ok(
-            cmd("PUBSUB")
-                .arg("NUMSUB")
-                .arg(topic)
-                .query_async::<HashMap<String, usize>>(&mut self.connection.clone())
-                .timeout(self.timeout)
-                .await
-                .map_err(|e| {
-                    Error::sourced_connection("timed out while counting subscribers", Some(e))
-                })?
-                .map_err(|e| Error::sourced_connection("failed to count subscribers", Some(e)))?
-                .into_values()
-                .sum()
-        )
+        Ok(cmd("PUBSUB")
+            .arg("NUMSUB")
+            .arg(topic)
+            .query_async::<HashMap<String, usize>>(&mut self.connection.clone())
+            .timeout(self.timeout)
+            .await
+            .map_err(|e| {
+                Error::sourced_connection("timed out while counting subscribers", Some(e))
+            })?
+            .map_err(|e| Error::sourced_connection("failed to count subscribers", Some(e)))?
+            .into_values()
+            .sum())
     }
 }
 
@@ -132,12 +134,11 @@ impl RedisTransportBuilder {
             .map_err(|e| Error::sourced_connection("failed to read redis url", Some(e)))?;
 
         let client = Client::open(
-            info.clone()
-                .set_redis_settings(
-                    info.redis_settings()
-                        .clone()
-                        .set_protocol(ProtocolVersion::RESP3),
-                ),
+            info.clone().set_redis_settings(
+                info.redis_settings()
+                    .clone()
+                    .set_protocol(ProtocolVersion::RESP3),
+            ),
         )
         .map_err(|e| Error::sourced_connection("failed to open redis client", Some(e)))?;
 
@@ -173,13 +174,11 @@ impl RedisTransportBuilder {
             .boxed(),
         );
 
-        Ok(
-            RedisTransport {
-                connection,
-                subscriptions,
-                timeout: self.timeout,
-            }
-        )
+        Ok(RedisTransport {
+            connection,
+            subscriptions,
+            timeout: self.timeout,
+        })
     }
 }
 
@@ -203,31 +202,27 @@ mod tests {
 
     #[tokio::test]
     async fn building_without_a_url_is_an_error() {
-        assert!(
-            matches!(
-                RedisTransport::builder()
-                    .build(|_| {})
-                    .await,
-                Err(Error::Connection { .. })
-            )
-        );
+        assert!(matches!(
+            RedisTransport::builder()
+                .build(|_| {})
+                .await,
+            Err(Error::Connection { .. })
+        ));
     }
 
     #[tokio::test]
     async fn building_against_a_silent_server_times_out() {
         let server = TcpListener::bind("127.0.0.1:0").unwrap();
 
-        assert!(
-            matches!(
-                RedisTransport::builder()
-                    .url(format!("redis://{}", server.local_addr().unwrap()))
-                    .timeout(Duration::from_millis(10))
-                    .build(|_| {})
-                    .await,
-                Err(Error::Connection { message, .. })
-                    if message == "timed out while connecting to redis"
-            )
-        );
+        assert!(matches!(
+            RedisTransport::builder()
+                .url(format!("redis://{}", server.local_addr().unwrap()))
+                .timeout(Duration::from_millis(10))
+                .build(|_| {})
+                .await,
+            Err(Error::Connection { message, .. })
+                if message == "timed out while connecting to redis"
+        ));
     }
 
     /// Requires a Redis server at `redis://127.0.0.1:6379`.
@@ -267,7 +262,11 @@ mod tests {
             .unwrap();
 
         assert_eq!(
-            subscription.next().await.unwrap().unwrap(),
+            subscription
+                .next()
+                .await
+                .unwrap()
+                .unwrap(),
             Ping { seq: 1 }
         );
     }
@@ -344,18 +343,20 @@ mod tests {
             .await
             .unwrap();
 
-        assert!(
-            matches!(
-                subscription.next().await,
-                Some(Err(Error::Interrupted))
-            )
-        );
+        assert!(matches!(subscription.next().await, Some(Err(Error::Interrupted))));
 
         transport
             .publish_raw("reconnects", Bytes::from_static(b"after"))
             .await
             .unwrap();
 
-        assert_eq!(subscription.next().await.unwrap().unwrap(), "after");
+        assert_eq!(
+            subscription
+                .next()
+                .await
+                .unwrap()
+                .unwrap(),
+            "after"
+        );
     }
 }

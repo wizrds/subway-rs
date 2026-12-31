@@ -91,20 +91,12 @@ impl Channels {
     }
 
     pub fn publish(&self, topic: &str, payload: Bytes) {
-        if let Some(channel) = self
-            .channels
-            .lock()
-            .unwrap()
-            .get(topic)
-        {
+        if let Some(channel) = self.channels.lock().unwrap().get(topic) {
             channel.publish(payload);
         }
     }
 
-    pub fn subscribe(
-        self: &Arc<Self>,
-        topic: &str,
-    ) -> BoxStream<'static, Result<Bytes, Error>> {
+    pub fn subscribe(self: &Arc<Self>, topic: &str) -> BoxStream<'static, Result<Bytes, Error>> {
         stream::unfold(
             (
                 self.channels
@@ -117,9 +109,7 @@ impl Channels {
             ),
             |(mut receiver, registration)| async move {
                 match receiver.recv_direct().await {
-                    Ok(payload) => {
-                        Some((Ok(payload), (receiver, registration)))
-                    }
+                    Ok(payload) => Some((Ok(payload), (receiver, registration))),
                     Err(RecvError::Overflowed(skipped)) => {
                         Some((Err(Error::lagged(skipped)), (receiver, registration)))
                     }
@@ -152,14 +142,23 @@ mod tests {
             channels.publish("topic", Bytes::from(payload));
         }
 
-        assert!(
-            matches!(
-                subscription.next().await,
-                Some(Err(Error::Lagged(3)))
-            )
+        assert!(matches!(subscription.next().await, Some(Err(Error::Lagged(3)))));
+        assert_eq!(
+            subscription
+                .next()
+                .await
+                .unwrap()
+                .unwrap(),
+            "4"
         );
-        assert_eq!(subscription.next().await.unwrap().unwrap(), "4");
-        assert_eq!(subscription.next().await.unwrap().unwrap(), "5");
+        assert_eq!(
+            subscription
+                .next()
+                .await
+                .unwrap()
+                .unwrap(),
+            "5"
+        );
     }
 
     #[tokio::test]

@@ -73,8 +73,14 @@ mod tests {
     async fn fanout_two_subscribers_receive_the_same_message() {
         let transport = InMemoryTransport::new();
 
-        let mut first = transport.subscribe_raw("topic").await.unwrap();
-        let mut second = transport.subscribe_raw("topic").await.unwrap();
+        let mut first = transport
+            .subscribe_raw("topic")
+            .await
+            .unwrap();
+        let mut second = transport
+            .subscribe_raw("topic")
+            .await
+            .unwrap();
 
         transport
             .publish_raw("topic", Bytes::from_static(b"hello"))
@@ -104,14 +110,24 @@ mod tests {
             .await
             .unwrap();
 
-        let mut subscription = transport.subscribe_raw("topic").await.unwrap();
+        let mut subscription = transport
+            .subscribe_raw("topic")
+            .await
+            .unwrap();
 
         transport
             .publish_raw("topic", Bytes::from_static(b"second"))
             .await
             .unwrap();
 
-        assert_eq!(subscription.next().await.unwrap().unwrap(), "second");
+        assert_eq!(
+            subscription
+                .next()
+                .await
+                .unwrap()
+                .unwrap(),
+            "second"
+        );
     }
 
     #[derive(Debug, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -126,15 +142,29 @@ mod tests {
 
         let mut subscription = pings.subscribe().await.unwrap();
 
-        pings.publish(&Ping { seq: 1 }).await.unwrap();
-        pings.publish(&Ping { seq: 2 }).await.unwrap();
+        pings
+            .publish(&Ping { seq: 1 })
+            .await
+            .unwrap();
+        pings
+            .publish(&Ping { seq: 2 })
+            .await
+            .unwrap();
 
         assert_eq!(
-            subscription.next().await.unwrap().unwrap(),
+            subscription
+                .next()
+                .await
+                .unwrap()
+                .unwrap(),
             Ping { seq: 1 }
         );
         assert_eq!(
-            subscription.next().await.unwrap().unwrap(),
+            subscription
+                .next()
+                .await
+                .unwrap()
+                .unwrap(),
             Ping { seq: 2 }
         );
     }
@@ -147,7 +177,10 @@ mod tests {
         let mut first = pings.subscribe().await.unwrap();
         let mut second = pings.subscribe().await.unwrap();
 
-        pings.publish(&Ping { seq: 7 }).await.unwrap();
+        pings
+            .publish(&Ping { seq: 7 })
+            .await
+            .unwrap();
 
         assert_eq!(first.next().await.unwrap().unwrap(), Ping { seq: 7 });
         assert_eq!(second.next().await.unwrap().unwrap(), Ping { seq: 7 });
@@ -158,14 +191,24 @@ mod tests {
         let bus = Bus::new(InMemoryTransport::new());
         let pings = bus.topic::<Ping>("pings");
 
-        pings.publish(&Ping { seq: 1 }).await.unwrap();
+        pings
+            .publish(&Ping { seq: 1 })
+            .await
+            .unwrap();
 
         let mut subscription = pings.subscribe().await.unwrap();
 
-        pings.publish(&Ping { seq: 2 }).await.unwrap();
+        pings
+            .publish(&Ping { seq: 2 })
+            .await
+            .unwrap();
 
         assert_eq!(
-            subscription.next().await.unwrap().unwrap(),
+            subscription
+                .next()
+                .await
+                .unwrap()
+                .unwrap(),
             Ping { seq: 2 }
         );
     }
@@ -183,7 +226,13 @@ mod tests {
             .await
             .unwrap();
 
-        assert!(subscription.next().await.unwrap().is_err());
+        assert!(
+            subscription
+                .next()
+                .await
+                .unwrap()
+                .is_err()
+        );
     }
 
     #[tokio::test]

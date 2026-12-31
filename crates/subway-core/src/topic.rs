@@ -81,7 +81,10 @@ where
     /// Subscribes to this topic, returning a [`Subscription`](crate::topic::Subscription).
     pub async fn subscribe(&self) -> Result<Subscription<M, C>, Error> {
         Ok(Subscription::new(
-            self.bus.transport().subscribe_raw(&self.key).await?,
+            self.bus
+                .transport()
+                .subscribe_raw(&self.key)
+                .await?,
         ))
     }
 }
@@ -95,10 +98,7 @@ pub struct Subscription<M, C = Json> {
 
 impl<M, C> Subscription<M, C> {
     pub(crate) fn new(inner: BoxStream<'static, Result<Bytes, Error>>) -> Self {
-        Self {
-            inner,
-            _marker: PhantomData,
-        }
+        Self { inner, _marker: PhantomData }
     }
 }
 

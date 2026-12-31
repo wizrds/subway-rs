@@ -35,10 +35,7 @@ pub enum Error {
 impl Error {
     /// Creates an [`Error::Connection`](crate::errors::Error::Connection) with the given message.
     pub fn connection(message: impl Into<String>) -> Self {
-        Self::Connection {
-            message: message.into(),
-            source: None,
-        }
+        Self::Connection { message: message.into(), source: None }
     }
 
     /// Creates an [`Error::Connection`](crate::errors::Error::Connection) with the given message and source error.
@@ -72,10 +69,7 @@ impl Error {
 
     /// Creates an [`Error::Unexpected`](crate::errors::Error::Unexpected) with the given message.
     pub fn unexpected(message: impl Into<String>) -> Self {
-        Self::Unexpected {
-            message: message.into(),
-            source: None,
-        }
+        Self::Unexpected { message: message.into(), source: None }
     }
 
     /// Creates an [`Error::Unexpected`](crate::errors::Error::Unexpected) with the given message and source error.

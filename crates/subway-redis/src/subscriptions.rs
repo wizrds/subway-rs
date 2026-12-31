@@ -40,12 +40,16 @@ impl Channel {
     }
 
     pub fn publish(&self, payload: Bytes) {
-        let _ = self.sender.try_broadcast(Event::Message(payload));
+        let _ = self
+            .sender
+            .try_broadcast(Event::Message(payload));
     }
 
     pub fn confirm(&mut self) {
         if self.confirmed {
-            let _ = self.sender.try_broadcast(Event::Interrupted);
+            let _ = self
+                .sender
+                .try_broadcast(Event::Interrupted);
         }
 
         self.confirmed = true;
@@ -111,7 +115,9 @@ impl Subscriptions {
             if channel.subscriber_count() == 0 {
                 channels.remove(topic);
 
-                let _ = self.idle.unbounded_send(topic.to_string());
+                let _ = self
+                    .idle
+                    .unbounded_send(topic.to_string());
             }
         }
     }
@@ -121,12 +127,7 @@ impl Subscriptions {
     }
 
     pub fn publish(&self, topic: &str, payload: Bytes) {
-        if let Some(channel) = self
-            .channels
-            .lock()
-            .unwrap()
-            .get(topic)
-        {
+        if let Some(channel) = self.channels.lock().unwrap().get(topic) {
             channel.publish(payload);
         }
     }
@@ -145,10 +146,7 @@ impl Subscriptions {
         }
     }
 
-    pub fn subscribe(
-        self: &Arc<Self>,
-        topic: &str,
-    ) -> BoxStream<'static, Result<Bytes, Error>> {
+    pub fn subscribe(self: &Arc<Self>, topic: &str) -> BoxStream<'static, Result<Bytes, Error>> {
         stream::unfold(
             (
                 self.channels
@@ -161,9 +159,7 @@ impl Subscriptions {
             ),
             |(mut receiver, registration)| async move {
                 match receiver.recv_direct().await {
-                    Ok(Event::Message(payload)) => {
-                        Some((Ok(payload), (receiver, registration)))
-                    }
+                    Ok(Event::Message(payload)) => Some((Ok(payload), (receiver, registration))),
                     Ok(Event::Interrupted) => {
                         Some((Err(Error::interrupted()), (receiver, registration)))
                     }
@@ -203,14 +199,23 @@ mod tests {
         subscriptions.confirm("topic".to_string());
         subscriptions.publish("topic", Bytes::from("after"));
 
-        assert_eq!(subscription.next().await.unwrap().unwrap(), "before");
-        assert!(
-            matches!(
-                subscription.next().await,
-                Some(Err(Error::Interrupted))
-            )
+        assert_eq!(
+            subscription
+                .next()
+                .await
+                .unwrap()
+                .unwrap(),
+            "before"
         );
-        assert_eq!(subscription.next().await.unwrap().unwrap(), "after");
+        assert!(matches!(subscription.next().await, Some(Err(Error::Interrupted))));
+        assert_eq!(
+            subscription
+                .next()
+                .await
+                .unwrap()
+                .unwrap(),
+            "after"
+        );
     }
 
     #[tokio::test]
