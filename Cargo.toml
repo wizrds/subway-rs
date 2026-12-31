@@ -27,7 +27,5 @@ async-broadcast = { version = "0.7" }
 thiserror = { version = "2" }
 
 bytes = { version = "1" }
-chrono = { version = "0.4", features = ["serde"] }
-uuid = { version = "1", features = ["serde", "v4"] }
 
 tokio = { version = "1" }
