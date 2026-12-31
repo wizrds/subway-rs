@@ -11,5 +11,10 @@ pub trait Transport: Send + Sync {
     async fn publish_raw(&self, topic: &str, payload: Bytes) -> Result<(), Error>;
 
     /// Subscribes to `topic`, returning a stream of payloads published to it.
-    async fn subscribe_raw(&self, topic: &str) -> Result<BoxStream<'static, Bytes>, Error>;
+    async fn subscribe_raw(
+        &self,
+        topic: &str,
+    ) -> Result<BoxStream<'static, Result<Bytes, Error>>, Error>;
+
+    async fn subscriber_count(&self, topic: &str) -> Result<usize, Error>;
 }

@@ -17,6 +17,12 @@ pub enum Error {
     #[error("serialization error: {0}")]
     Serialization(String),
 
+    #[error("subscriber lagged behind and skipped {0} messages")]
+    Lagged(u64),
+
+    #[error("subscription was interrupted and may have missed messages")]
+    Interrupted,
+
     /// An unexpected error with no more specific category.
     #[error("unexpected error: {message}")]
     Unexpected {
@@ -29,10 +35,7 @@ pub enum Error {
 impl Error {
     /// Creates an [`Error::Connection`](crate::errors::Error::Connection) with the given message.
     pub fn connection(message: impl Into<String>) -> Self {
-        Self::Connection {
-            message: message.into(),
-            source: None,
-        }
+        Self::Connection { message: message.into(), source: None }
     }
 
     /// Creates an [`Error::Connection`](crate::errors::Error::Connection) with the given message and source error.
@@ -56,12 +59,17 @@ impl Error {
         Self::Serialization(message.into())
     }
 
+    pub fn lagged(skipped: u64) -> Self {
+        Self::Lagged(skipped)
+    }
+
+    pub fn interrupted() -> Self {
+        Self::Interrupted
+    }
+
     /// Creates an [`Error::Unexpected`](crate::errors::Error::Unexpected) with the given message.
     pub fn unexpected(message: impl Into<String>) -> Self {
-        Self::Unexpected {
-            message: message.into(),
-            source: None,
-        }
+        Self::Unexpected { message: message.into(), source: None }
     }
 
     /// Creates an [`Error::Unexpected`](crate::errors::Error::Unexpected) with the given message and source error.

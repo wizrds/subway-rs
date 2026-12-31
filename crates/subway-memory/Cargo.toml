@@ -10,10 +10,10 @@ readme.workspace = true
 [dependencies]
 subway-core = { path = "../subway-core", default-features = false }
 
+async-broadcast = { workspace = true }
 async-trait = { workspace = true }
 bytes = { workspace = true }
 futures = { workspace = true }
-mea = { workspace = true }
 
 [dev-dependencies]
 serde = { workspace = true }

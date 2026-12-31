@@ -4,10 +4,4 @@
 //! use subway::prelude::*;
 //! ```
 
-pub use subway_core::{
-    bus::*,
-    codec::*,
-    errors::*,
-    topic::*,
-    transport::*,
-};
+pub use subway_core::{bus::*, codec::*, errors::*, topic::*, transport::*};

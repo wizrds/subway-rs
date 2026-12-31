@@ -1,21 +1,23 @@
 #[allow(unused_extern_crates)]
 extern crate self as subway_memory;
 
-use std::{collections::HashMap, sync::Mutex};
+mod channels;
+
+use std::sync::Arc;
 
 use async_trait::async_trait;
 use bytes::Bytes;
-use futures::stream::{self, BoxStream, StreamExt};
-use mea::broadcast::overflow::{self, RecvError, Sender};
+use futures::stream::BoxStream;
 use subway_core::{Error, Transport};
+
+use crate::channels::Channels;
 
 const DEFAULT_CAPACITY: usize = 1024;
 
 /// An in-process [`Transport`](subway_core::Transport) backed by an
 /// in-memory broadcast channel per topic.
 pub struct InMemoryTransport {
-    registry: Mutex<HashMap<String, Sender<Bytes>>>,
-    capacity: usize,
+    channels: Arc<Channels>,
 }
 
 impl InMemoryTransport {
@@ -27,18 +29,8 @@ impl InMemoryTransport {
     /// Creates a new `InMemoryTransport` with the given per-topic channel capacity.
     pub fn with_capacity(capacity: usize) -> Self {
         Self {
-            registry: Mutex::new(HashMap::new()),
-            capacity,
+            channels: Arc::new(Channels::new(capacity)),
         }
-    }
-
-    fn sender_for(&self, topic: &str) -> Sender<Bytes> {
-        self.registry
-            .lock()
-            .unwrap()
-            .entry(topic.to_string())
-            .or_insert_with(|| overflow::channel(self.capacity).0)
-            .clone()
     }
 }
 
@@ -51,33 +43,26 @@ impl Default for InMemoryTransport {
 #[async_trait]
 impl Transport for InMemoryTransport {
     async fn publish_raw(&self, topic: &str, payload: Bytes) -> Result<(), Error> {
-        self.sender_for(topic).send(payload);
+        self.channels.publish(topic, payload);
 
         Ok(())
     }
 
-    async fn subscribe_raw(&self, topic: &str) -> Result<BoxStream<'static, Bytes>, Error> {
-        Ok(
-            stream::unfold(
-                self.sender_for(topic).subscribe(),
-                |mut receiver| async move {
-                    loop {
-                        match receiver.recv().await {
-                            Ok(bytes) => return Some((bytes, receiver)),
-                            Err(RecvError::Lagged(_)) => continue,
-                            Err(RecvError::Disconnected) => return None,
-                        }
-                    }
-                },
-            )
-            .boxed()
-        )
+    async fn subscribe_raw(
+        &self,
+        topic: &str,
+    ) -> Result<BoxStream<'static, Result<Bytes, Error>>, Error> {
+        Ok(self.channels.subscribe(topic))
+    }
+
+    async fn subscriber_count(&self, topic: &str) -> Result<usize, Error> {
+        Ok(self.channels.subscriber_count(topic))
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Arc;
+    use std::collections::HashMap;
 
     use futures::StreamExt;
     use subway_core::Bus;
@@ -88,16 +73,22 @@ mod tests {
     async fn fanout_two_subscribers_receive_the_same_message() {
         let transport = InMemoryTransport::new();
 
-        let mut first = transport.subscribe_raw("topic").await.unwrap();
-        let mut second = transport.subscribe_raw("topic").await.unwrap();
+        let mut first = transport
+            .subscribe_raw("topic")
+            .await
+            .unwrap();
+        let mut second = transport
+            .subscribe_raw("topic")
+            .await
+            .unwrap();
 
         transport
             .publish_raw("topic", Bytes::from_static(b"hello"))
             .await
             .unwrap();
 
-        assert_eq!(first.next().await, Some(Bytes::from_static(b"hello")));
-        assert_eq!(second.next().await, Some(Bytes::from_static(b"hello")));
+        assert_eq!(first.next().await.unwrap().unwrap(), "hello");
+        assert_eq!(second.next().await.unwrap().unwrap(), "hello");
     }
 
     #[tokio::test]
@@ -119,7 +110,10 @@ mod tests {
             .await
             .unwrap();
 
-        let mut subscription = transport.subscribe_raw("topic").await.unwrap();
+        let mut subscription = transport
+            .subscribe_raw("topic")
+            .await
+            .unwrap();
 
         transport
             .publish_raw("topic", Bytes::from_static(b"second"))
@@ -127,8 +121,12 @@ mod tests {
             .unwrap();
 
         assert_eq!(
-            subscription.next().await,
-            Some(Bytes::from_static(b"second"))
+            subscription
+                .next()
+                .await
+                .unwrap()
+                .unwrap(),
+            "second"
         );
     }
 
@@ -144,15 +142,29 @@ mod tests {
 
         let mut subscription = pings.subscribe().await.unwrap();
 
-        pings.publish(&Ping { seq: 1 }).await.unwrap();
-        pings.publish(&Ping { seq: 2 }).await.unwrap();
+        pings
+            .publish(&Ping { seq: 1 })
+            .await
+            .unwrap();
+        pings
+            .publish(&Ping { seq: 2 })
+            .await
+            .unwrap();
 
         assert_eq!(
-            subscription.next().await.unwrap().unwrap(),
+            subscription
+                .next()
+                .await
+                .unwrap()
+                .unwrap(),
             Ping { seq: 1 }
         );
         assert_eq!(
-            subscription.next().await.unwrap().unwrap(),
+            subscription
+                .next()
+                .await
+                .unwrap()
+                .unwrap(),
             Ping { seq: 2 }
         );
     }
@@ -165,7 +177,10 @@ mod tests {
         let mut first = pings.subscribe().await.unwrap();
         let mut second = pings.subscribe().await.unwrap();
 
-        pings.publish(&Ping { seq: 7 }).await.unwrap();
+        pings
+            .publish(&Ping { seq: 7 })
+            .await
+            .unwrap();
 
         assert_eq!(first.next().await.unwrap().unwrap(), Ping { seq: 7 });
         assert_eq!(second.next().await.unwrap().unwrap(), Ping { seq: 7 });
@@ -176,14 +191,24 @@ mod tests {
         let bus = Bus::new(InMemoryTransport::new());
         let pings = bus.topic::<Ping>("pings");
 
-        pings.publish(&Ping { seq: 1 }).await.unwrap();
+        pings
+            .publish(&Ping { seq: 1 })
+            .await
+            .unwrap();
 
         let mut subscription = pings.subscribe().await.unwrap();
 
-        pings.publish(&Ping { seq: 2 }).await.unwrap();
+        pings
+            .publish(&Ping { seq: 2 })
+            .await
+            .unwrap();
 
         assert_eq!(
-            subscription.next().await.unwrap().unwrap(),
+            subscription
+                .next()
+                .await
+                .unwrap()
+                .unwrap(),
             Ping { seq: 2 }
         );
     }
@@ -201,6 +226,41 @@ mod tests {
             .await
             .unwrap();
 
-        assert!(subscription.next().await.unwrap().is_err());
+        assert!(
+            subscription
+                .next()
+                .await
+                .unwrap()
+                .is_err()
+        );
+    }
+
+    #[tokio::test]
+    async fn publishing_without_subscribers_still_encodes_by_default() {
+        assert!(
+            Bus::new(InMemoryTransport::new())
+                .topic("topic")
+                .publish(&HashMap::from([((1, 2), 3)]))
+                .await
+                .is_err()
+        );
+    }
+
+    #[tokio::test]
+    async fn when_subscribed_skips_publishing_until_there_is_a_subscriber() {
+        let message = HashMap::from([((1, 2), 3)]);
+        let transport = Arc::new(InMemoryTransport::new());
+        let topic = Bus::from_arc(transport.clone())
+            .topic("topic")
+            .when_subscribed();
+
+        assert!(topic.publish(&message).await.is_ok());
+
+        let _subscription = transport
+            .subscribe_raw("topic")
+            .await
+            .unwrap();
+
+        assert!(topic.publish(&message).await.is_err());
     }
 }

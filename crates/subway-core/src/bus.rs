@@ -16,9 +16,7 @@ impl Bus {
     where
         T: Transport + 'static,
     {
-        Self {
-            transport: Arc::new(transport),
-        }
+        Self { transport: Arc::new(transport) }
     }
 
     /// Creates a new `Bus` from an already shared [`Transport`](crate::transport::Transport).
